@@ -133,8 +133,15 @@ export class RoomDO {
   async webSocketClose(ws, code, reason) {
     const att = ws.deserializeAttachment() || {};
     if (att.pid) {
-      const room = await this.load();
-      if (room.leave(att.pid)) await this.persist();
+      const anotherSocket = this.ctx.getWebSockets().some((socket) => {
+        if (socket === ws) return false;
+        const other = socket.deserializeAttachment() || {};
+        return other.pid === att.pid;
+      });
+      if (!anotherSocket) {
+        const room = await this.load();
+        if (room.leave(att.pid)) await this.persist();
+      }
     }
     try { ws.close(code, reason); } catch (e) {}
   }
@@ -142,8 +149,15 @@ export class RoomDO {
   async webSocketError(ws) {
     const att = ws.deserializeAttachment() || {};
     if (att.pid) {
-      const room = await this.load();
-      if (room.leave(att.pid)) await this.persist();
+      const anotherSocket = this.ctx.getWebSockets().some((socket) => {
+        if (socket === ws) return false;
+        const other = socket.deserializeAttachment() || {};
+        return other.pid === att.pid;
+      });
+      if (!anotherSocket) {
+        const room = await this.load();
+        if (room.leave(att.pid)) await this.persist();
+      }
     }
   }
 
