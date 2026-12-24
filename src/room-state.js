@@ -124,11 +124,19 @@ export default class RoomState {
 
   playerOf(pid) { return this.players.find((p) => p.id === pid) || null; }
 
+  ensureHost() {
+    const current = this.playerOf(this.hostId);
+    if (current && current.connected) return;
+    const next = this.players.find((p) => p.connected);
+    this.hostId = next ? next.id : null;
+  }
+
   leave(pid) {
     const p = this.playerOf(pid);
     if (!p) return false;
     p.connected = false;
     p.input = { ax: 0, ay: 0, action: false };
+    if (this.hostId === pid) this.ensureHost();
     this.sendLobby();
     return true;
   }
@@ -167,7 +175,7 @@ export default class RoomState {
   // Kept as a compatibility wrapper; the caller must supply the host player id.
   setModeByHost(pid, mode) { this.setMode(pid, mode); }
 
-  isHost(pid) { return !!pid && !!this.hostId && this.hostId === pid && !!this.playerOf(pid); }
+  isHost(pid) { const p = this.playerOf(pid); return !!p && p.connected && this.hostId === pid; }
 
   start(pid) {
     if (this.phase !== 'lobby' && this.phase !== 'matchend') return false;
@@ -318,6 +326,7 @@ export default class RoomState {
     if (this.tickCount % 60 === 0) {
       const now = Date.now();
       this.players = this.players.filter((p) => p.connected || now - p.lastSeen < 300000);
+      if (!this.playerOf(this.hostId) || !this.playerOf(this.hostId).connected) this.ensureHost();
       const ids = {};
       this.players.forEach((p) => { ids[p.id] = true; });
       this.round = this.round.filter((p) => ids[p.id]);
