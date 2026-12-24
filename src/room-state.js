@@ -15,6 +15,7 @@ const ROUND_END = 3.6;
 const MATCH_END = 10;
 
 let seq = 0;
+function newToken() { return crypto.randomUUID().replace(/-/g, ''); }
 function newId() { return 'p' + (++seq).toString(36) + Math.random().toString(36).slice(2, 6); }
 
 export default class RoomState {
@@ -97,7 +98,7 @@ export default class RoomState {
       let avatar = 0;
       while (usedAv.has(avatar) && avatar < 8) avatar++;
       p = {
-        id: newId(), token: 't' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+        id: newId(), token: newToken(),
         name, color, avatar: avatar % 8, ready: false, connected: true,
         score: 0, wins: 0, alive: true, x: 0, y: 0, team: 0,
         input: { ax: 0, ay: 0, action: false }, lastSeen: Date.now()
