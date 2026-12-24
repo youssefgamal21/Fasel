@@ -163,17 +163,14 @@ export default class RoomState {
     this.sendLobby();
   }
 
-  setModeByHost(mode) {
-    if (mode !== 'party' && !MODES[mode]) return;
-    this.modeChoice = mode;
-    this.sendLobby();
-  }
+  // Kept as a compatibility wrapper; the caller must supply the host player id.
+  setModeByHost(pid, mode) { this.setMode(pid, mode); }
 
-  isHost(pid) { return !this.hostId || this.hostId === pid; }
+  isHost(pid) { return !!pid && !!this.hostId && this.hostId === pid && !!this.playerOf(pid); }
 
   start(pid) {
     if (this.phase !== 'lobby' && this.phase !== 'matchend') return false;
-    if (pid && !this.isHost(pid)) return false;
+    if (!this.isHost(pid)) return false;
     if (this.activePlayers().length < 2) return false;
     this.queue = this.modeChoice === 'party' ? PARTY_ORDER.slice() : [this.modeChoice, this.modeChoice];
     this.roundIndex = -1;
