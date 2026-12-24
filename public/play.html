@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0817">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>فاصل — العب</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff3d7f'/%3E%3Ccircle cx='11' cy='14' r='2.6' fill='%23fff'/%3E%3Ccircle cx='21' cy='14' r='2.6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});</script>
+</head>
+<body class="phone">
+<div id="app">
+
+  <section id="s-join" class="screen">
+    <div class="langbar">
+      <button class="btn ghost small" data-lang-toggle>EN</button>
+    </div>
+    <div class="join">
+      <div class="brand">
+        <div class="wordmark">فاصل</div>
+        <p class="tagline" data-i18n="tagline">خمس ألعاب في الفاصل</p>
+      </div>
+      <label class="field"><span data-i18n="nameLabel">اسمك</span>
+        <input id="name" type="text" maxlength="14" autocomplete="off" data-i18n-ph="namePlaceholder" placeholder="اكتب اسمك" enterkeyhint="next">
+      </label>
+      <label class="field"><span data-i18n="codeLabel">كود الروم</span>
+        <input id="code" class="codeinput" type="text" maxlength="6" autocomplete="off" data-i18n-ph="codePlaceholder" placeholder="----" enterkeyhint="go">
+      </label>
+      <button id="joinBtn" class="btn primary big" data-i18n="playBtn">يلا نلعب</button>
+      <button id="helpBtnJoin" class="btn ghost" data-i18n="howToPlay">طريقة اللعب</button>
+      <p id="joinErr" class="err"></p>
+    </div>
+  </section>
+
+  <section id="s-lobby" class="screen hidden">
+    <div class="lobby">
+      <div class="langbar">
+        <button class="btn ghost small" data-lang-toggle>EN</button>
+      </div>
+      <div class="codecard">
+        <div class="lbl" data-i18n="roomCode">كود الروم</div>
+        <div class="code" id="lobbyCode">----</div>
+        <div class="sub" data-i18n="tellFriends">قول الكود لصحابك</div>
+      </div>
+      <div class="slots" id="slots"></div>
+      <div id="hostTools" class="hidden">
+        <p class="field" style="margin:0 0 8px"><span data-i18n="modeLabel">الوضع</span></p>
+        <div class="modes" id="modes"></div>
+      </div>
+      <div class="lobby-foot">
+        <button id="helpBtnLobby" class="btn ghost" data-i18n="howToPlay">طريقة اللعب</button>
+        <button id="readyBtn" class="btn">جاهز؟</button>
+        <button id="startBtn" class="btn primary hidden">ابدأ</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-help" class="screen hidden">
+    <div class="help">
+      <div class="help-head">
+        <h2 data-i18n="helpTitle">طريقة اللعب</h2>
+        <div style="display:flex;gap:8px">
+          <button class="btn ghost small" data-lang-toggle>EN</button>
+          <button id="helpClose" class="btn ghost small" data-i18n="back">رجوع</button>
+        </div>
+      </div>
+      <div class="help-body">
+        <div class="help-card">
+          <h3 data-i18n="controlsTitle">التحكم</h3>
+          <p data-i18n="joystickLine"></p>
+          <p data-i18n="buttonLine"></p>
+          <p data-i18n="laptopLine"></p>
+        </div>
+        <div class="help-card">
+          <h3 data-i18n="beforeTitle">قبل ما تبدأ</h3>
+          <p data-i18n="beforeLine1"></p>
+          <p data-i18n="beforeLine2"></p>
+        </div>
+        <h3 class="help-title" data-i18n="modesTitle">الأوضاع الخمسة</h3>
+        <div id="helpModes"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="s-game" class="screen hidden">
+    <div id="game">
+      <div id="hud">
+        <span class="pill mode" id="hudMode">—</span>
+        <span class="pill round" id="hudRound">—</span>
+        <span class="pill obj" id="hudObj"></span>
+        <span class="timer" id="hudTimer">—</span>
+        <button id="muteBtn" class="mute" data-i18n-aria="sound" aria-label="الصوت"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="muteWave" d="M16.5 8.5a5 5 0 010 7"/></svg></button>
+      </div>
+      <div id="arenaWrap"><canvas id="arena"></canvas></div>
+      <div id="controls">
+        <div id="statusStrip"></div>
+        <div id="padrow">
+          <div id="stick"><div id="knob"></div></div>
+          <button id="action"><span class="ico" id="actIcon"></span><span class="lbl" id="actLabel">قنبلة</span></button>
+        </div>
+      </div>
+      <div id="votePanel" class="overlay hidden"></div>
+      <div id="overlay" class="overlay hidden">
+        <h2 id="ovTitle"></h2>
+        <p id="ovSub"></p>
+        <div id="ovBig" class="bigcount hidden"></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script src="/js/i18n.js"></script>
+<script src="/js/sfx.js"></script>
+<script src="/js/render.js"></script>
+<script src="/js/play.js"></script>
+<script src="/js/ios-install.js"></script>
+</body>
+</html>

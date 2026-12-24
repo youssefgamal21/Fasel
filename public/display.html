@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0817">
+<title>فاصل — الشاشة الكبيرة</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ff3d7f'/%3E%3Ccircle cx='11' cy='14' r='2.6' fill='%23fff'/%3E%3Ccircle cx='21' cy='14' r='2.6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/display-manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(function () {});</script>
+</head>
+<body class="display">
+<div id="display">
+  <header id="topbar">
+    <div class="wordmark sm">فاصل</div>
+    <div class="chip"><span data-i18n="roomCode">كود الروم</span> <b id="code">----</b></div>
+    <div class="chip url" id="url"></div>
+    <div class="spacer"></div>
+    <button class="btn ghost small" data-lang-toggle>EN</button>
+    <button id="muteBtn" class="mute" data-i18n-aria="sound" aria-label="الصوت"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="muteWave" d="M16.5 8.5a5 5 0 010 7"/></svg></button>
+    <div class="phase" id="phaseLabel"></div>
+  </header>
+  <main id="stage">
+    <div class="arena-shell">
+      <canvas id="arena2"></canvas>
+      <canvas id="confetti"></canvas>
+      <div id="meetoverlay" class="overlay-big hidden"><div id="meetBody"></div></div>
+      <div id="winoverlay" class="overlay-big hidden"><div id="winBody"></div></div>
+      <div id="bigoverlay" class="overlay-big">
+        <div class="wordmark xl" id="ovTitle">فاصل</div>
+        <p class="tagline" id="ovSub" data-i18n="openOnPhone">افتح اللينك على موبايلك</p>
+        <div class="joinrow" id="joinrow">
+          <div class="qr"><canvas id="qr" width="200" height="200"></canvas></div>
+          <div class="joininfo">
+            <div class="lbl" data-i18n="scanOrType">امسح الكود أو اكتب</div>
+            <div class="code" id="ovCode">----</div>
+            <div class="url" id="ovUrl"></div>
+          </div>
+        </div>
+        <div class="slots big" id="ovSlots"></div>
+      </div>
+    </div>
+    <aside class="side">
+      <div class="card grow">
+        <h3 data-i18n="scoreTitle">النتيجة</h3>
+        <div class="board" id="board"></div>
+      </div>
+      <div class="card">
+        <h3 data-i18n="modeTitle">الوضع</h3>
+        <div class="modes" id="hostbar"></div>
+        <p class="hint" id="hint" data-i18n="hintJoin">الطلبة يفتحوا اللينك</p>
+      </div>
+    </aside>
+  </main>
+</div>
+<script src="/vendor/qrcode.js"></script>
+<script src="/js/i18n.js"></script>
+<script src="/js/sfx.js"></script>
+<script src="/js/render.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var code = (location.pathname.match(/^\/display\/([A-Za-z0-9]{1,6})/) || [])[1] || new URLSearchParams(location.search).get('room') || '';
+  var S = { players: [], hostId: null, modeChoice: 'party', phase: 'lobby' };
+  var renderer = new Renderer(document.getElementById('arena2'), { showNames: true });
+  var ws = null, retry = 0;
+
+  var T = window.T;
+  var MODE_KEYS = ['party', 'maze', 'duel', 'ctf', 'imposter', 'invigilator'];
+  function modeName(key) {
+    if (key === 'party') return T('modeParty');
+    var i = { maze: 0, duel: 1, ctf: 2, imposter: 3, invigilator: 4 }[key];
+    return i === undefined ? T('modeParty') : I18N.modes()[i].name;
+  }
+  var MODE_ORDER = ['party', 'maze', 'duel', 'ctf', 'imposter', 'invigilator'];
+  var PHASE = { lobby: 'phaseLobby', countdown: 'phaseCountdown', playing: 'phasePlaying', roundend: 'phaseRoundEnd', matchend: 'phaseMatchEnd' };
+
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(proto + '://' + location.host + '/ws?room=' + encodeURIComponent(code || ''));
+    ws.onopen = function () { retry = 0; ws.send(JSON.stringify({ t: 'watch', room: code })); };
+    ws.onmessage = function (ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } handle(m); };
+    ws.onclose = function () { setTimeout(connect, Math.min(4000, 500 * Math.pow(1.6, retry++))); };
+    ws.onerror = function () {};
+  }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  var JOIN_BASE = null;
+  function joinUrl() { return (JOIN_BASE || location.origin) + '/r/' + (code || $('#code').textContent); }
+  fetch('/api/info').then(function (r) { return r.json(); }).then(function (info) {
+    if (info && info.addresses && info.addresses[0]) JOIN_BASE = info.addresses[0].replace(/\/r\/.*$/, '');
+    setCode(code || $('#code').textContent);
+  }).catch(function () {});
+
+  function setCode(c) {
+    code = c;
+    $('#code').textContent = c;
+    var u = joinUrl();
+    $('#url').textContent = u;
+    $('#ovCode').textContent = c;
+    $('#ovUrl').textContent = u;
+    drawQR(u);
+  }
+
+  function drawQR(text) {
+    var cv = $('#qr'), ctx = cv.getContext('2d');
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      var n = qr.getModuleCount(), size = cv.width, cell = size / n;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#0b0817';
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (qr.isDark(y, x)) ctx.fillRect(x * cell, y * cell, Math.ceil(cell), Math.ceil(cell));
+    } catch (e) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  }
+
+  function avatarCanvas(p, size) {
+    var c = document.createElement('canvas');
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = size * dpr; c.height = size * dpr;
+    c.style.width = size + 'px'; c.style.height = size + 'px';
+    c.className = 'av';
+    var ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+    Avatar.draw(ctx, size / 2, size / 2, size * 0.34, p.color, p.avatar || 0, {});
+    return c;
+  }
+
+  function renderBoard(list) {
+    var b = $('#board');
+    b.innerHTML = '';
+    (list || []).forEach(function (p, i) {
+      var row = document.createElement('div');
+      row.className = 'brow' + (p.connected === false ? ' out' : '');
+      var rk = document.createElement('span'); rk.className = 'rank'; rk.textContent = i + 1;
+      var dot = document.createElement('span'); dot.style.cssText = 'width:10px;height:10px;border-radius:50%;background:' + p.color;
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+      var sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = p.score || 0;
+      row.appendChild(rk); row.appendChild(dot); row.appendChild(nm); row.appendChild(sc);
+      b.appendChild(row);
+    });
+    if (!(list || []).length) b.innerHTML = '<p class="hint">' + T('nobodyIn') + '</p>';
+  }
+
+  function renderSlots(list) {
+    var w = $('#ovSlots');
+    w.innerHTML = '';
+    var total = Math.max(8, (list || []).length);
+    for (var i = 0; i < total; i++) {
+      var p = (list || [])[i];
+      var d = document.createElement('div');
+      if (!p) { d.className = 'slot empty'; d.textContent = T('emptySlot'); w.appendChild(d); continue; }
+      d.className = 'slot';
+      d.appendChild(avatarCanvas(p, 38));
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+      d.appendChild(nm);
+      if (p.ready) { var r = document.createElement('span'); r.className = 'rd'; r.textContent = T('readyPill'); d.appendChild(r); }
+      w.appendChild(d);
+    }
+  }
+
+  function renderHostbar() {
+    var bar = $('#hostbar');
+    bar.innerHTML = '';
+    MODE_ORDER.forEach(function (m) {
+      var b = document.createElement('button');
+      b.textContent = modeName(m);
+      if (S.modeChoice === m) b.className = 'on';
+      b.onclick = function () { send({ t: 'mode', mode: m }); };
+      bar.appendChild(b);
+    });
+    var st = document.createElement('button');
+    st.className = 'primary';
+    st.textContent = T('start');
+    st.disabled = S.players.filter(function (p) { return p.connected; }).length < 2;
+    st.onclick = function () { send({ t: 'start' }); };
+    bar.appendChild(st);
+  }
+
+  function overlay(show, title, sub, big) {
+    var ov = $('#bigoverlay');
+    ov.style.display = show ? 'flex' : 'none';
+    if (!show) return;
+    $('#ovTitle').textContent = title || '';
+    $('#ovTitle').style.display = big ? 'none' : '';
+    $('#joinrow').style.display = big ? 'none' : 'flex';
+    $('#ovSlots').style.display = big ? 'none' : 'grid';
+    $('#ovSub').textContent = sub || '';
+    $('#ovSub').className = big ? 'bigcount' : 'tagline';
+  }
+
+  var countTimer = null;
+  function countdown(sec, label) {
+    clearInterval(countTimer);
+    var left = sec;
+    overlay(true, label || '', '', true);
+    $('#ovSub').textContent = Math.max(1, Math.ceil(left - 0.25));
+    countTimer = setInterval(function () {
+      left -= 1;
+      if (left <= 0.2) { clearInterval(countTimer); overlay(false); return; }
+      var el = $('#ovSub');
+      Sfx.play('tick');
+      el.textContent = Math.max(1, Math.ceil(left - 0.25));
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    }, 1000);
+  }
+
+  /* confetti on the winner screen */
+  var conf = document.getElementById('confetti');
+  var confCtx = conf.getContext('2d');
+  var confetti = [], confOn = false;
+  function sizeConfetti() { conf.width = conf.clientWidth; conf.height = conf.clientHeight; }
+  window.addEventListener('resize', sizeConfetti);
+  function startConfetti() {
+    sizeConfetti();
+    confetti = [];
+    for (var i = 0; i < 140; i++) {
+      confetti.push({
+        x: Math.random() * conf.width, y: -20 - Math.random() * conf.height,
+        vx: (Math.random() - 0.5) * 60, vy: 60 + Math.random() * 160,
+        s: 4 + Math.random() * 7, a: Math.random() * 6.28, va: (Math.random() - 0.5) * 6,
+        c: ['#ff3d7f', '#ffc93c', '#2ee6c5', '#b388ff', '#ffffff'][Math.floor(Math.random() * 5)]
+      });
+    }
+    confOn = true;
+  }
+  function stopConfetti() { confOn = false; confCtx.clearRect(0, 0, conf.width, conf.height); }
+  var lastConf = 0;
+  function confLoop(t) {
+    if (confOn) {
+      var dt = lastConf ? Math.min(0.05, (t - lastConf) / 1000) : 0.016;
+      lastConf = t;
+      confCtx.clearRect(0, 0, conf.width, conf.height);
+      confetti.forEach(function (p) {
+        p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
+        if (p.y > conf.height + 20) { p.y = -20; p.x = Math.random() * conf.width; }
+        confCtx.save(); confCtx.translate(p.x, p.y); confCtx.rotate(p.a);
+        confCtx.fillStyle = p.c; confCtx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.6);
+        confCtx.restore();
+      });
+    }
+    requestAnimationFrame(confLoop);
+  }
+  requestAnimationFrame(confLoop);
+
+  function handle(m) {
+    switch (m.t) {
+      case 'lobby':
+        S.players = m.players || [];
+        S.hostId = m.hostId;
+        S.modeChoice = m.modeChoice;
+        S.phase = m.phase;
+        setCode(m.code);
+        $('#phaseLabel').textContent = T(PHASE[m.phase] || 'phaseLobby');
+        renderBoard(S.players);
+        renderHostbar();
+        renderSlots(S.players);
+        if (m.phase === 'lobby' || m.phase === 'join') {
+          hideMeeting();
+          $('#winoverlay').classList.add('hidden');
+          var n = S.players.filter(function (p) { return p.connected; }).length;
+          overlay(true, 'فاصل', n ? T('waitingPlayers', { n: n }) : T('openOnPhone'), false);
+          stopConfetti();
+        }
+        break;
+      case 'roundStart':
+        Sfx.play('tick');
+        S.phase = 'countdown';
+        hideMeeting();
+        $('#winoverlay').classList.add('hidden');
+        stopConfetti();
+        renderer.setWorld(m.world);
+        renderer.setLobby(S.players);
+        overlay(true, modeName(m.mode), '', true);
+        countdown(m.countdown, modeName(m.mode));
+        stopConfetti();
+        break;
+      case 'state':
+        renderer.setLobby(S.players);
+        renderer.setState(m);
+        if (m.scores) renderBoard(m.scores);
+        if (m.phase === 'playing') {
+          $('#phaseLabel').textContent = T('phasePlaying');
+          if (m.s && m.s.meeting) { overlay(false); showMeeting(m.s); }
+          else { hideMeeting(); overlay(false); }
+        }
+        if (m.label) $('#hint').textContent = hintFor(modeName(m.mode || 'party'), m.s);
+        break;
+      case 'go':
+        Sfx.play('go');
+        overlay(false);
+        break;
+      case 'roundEnd':
+        var names = (m.winners || []).map(function (id) {
+          var p = S.players.find(function (q) { return q.id === id; });
+          return p ? p.name : '';
+        }).filter(Boolean);
+        renderBoard(m.scores);
+        overlay(true, T('roundEndTitle'), names.length ? T('wonBy', { names: names.join(' + ') }) : T('nobodyWon'), false);
+        break;
+      case 'matchEnd':
+        Sfx.play('win');
+        renderBoard(m.scores);
+        showWinner(m);
+        break;
+      case 'boom': Sfx.play('boom'); renderer.event(m); break;
+      case 'die': Sfx.play('die'); renderer.event(m); break;
+      case 'shot': Sfx.play('shot'); renderer.event(m); break;
+      case 'caught': Sfx.play('catch'); renderer.event(m); break;
+      case 'pickup': case 'steal': case 'fumble': case 'capture': case 'award': case 'shove':
+        renderer.event(m);
+        break;
+    }
+  }
+
+  function hintFor(label, s) {
+    if (!s) return T('hintMode', { label: label });
+    if (s.mode === 'imposter') return T('hintTasks', { label: label, n: s.timeLeft, a: s.done, b: s.need });
+    if (s.mode === 'invigilator') return T('hintCaught', { label: label, n: s.timeLeft, a: s.caught });
+    if (s.mode === 'ctf' && s.teamScore) return T('hintTeams', { label: label, n: s.timeLeft, a: s.teamScore[0], b: s.teamScore[1] });
+    if (s.timeLeft !== undefined) return T('hintSeconds', { label: label, n: s.timeLeft });
+    return T('hintMode', { label: label });
+  }
+
+  var lastMeetKey = '';
+  function showMeeting(s) {
+    var ov = $('#meetoverlay');
+    var key = I18N.lang + (s.meeting.result ? 'r' : 't' + s.meeting.t + ':' + s.meeting.count);
+    if (key !== lastMeetKey) {
+      lastMeetKey = key;
+      if (s.meeting.result) {
+        var r = s.meeting.result;
+        $('#meetBody').innerHTML = '<div class="winbox"><div class="crown">🗳️</div>' +
+          '<div class="name" style="font-size:52px">' + (r.ejected ? r.ejected.name : T('tallyNone')) + '</div>' +
+          '<div class="pts">' + (r.ejected ? T(r.ejected.imposter ? 'wasImposter' : 'notImposter', { name: '' }).replace('{name}', '').replace(' — ', '') : T('tallyNoOne')) + '</div></div>';
+      } else {
+        $('#meetBody').innerHTML = '<div class="winbox"><div class="crown">🗳️</div>' +
+          '<div class="name" style="font-size:52px">' + T('meetingTitle') + '</div>' +
+          '<div class="pts">' + T('meetingCount', { n: s.meeting.count, t: s.meeting.t }) + '</div>' +
+          '<p class="tagline" style="margin-top:14px">' + T('voteFromPhones') + '</p></div>';
+      }
+    }
+    ov.classList.remove('hidden');
+  }
+  function hideMeeting() { $('#meetoverlay').classList.add('hidden'); lastMeetKey = ''; }
+
+  function showWinner(m) {
+    hideMeeting();
+    overlay(false);
+    var ov = $('#winoverlay');
+    ov.classList.remove('hidden');
+    var w = m.winner;
+    var top = (m.scores || []).slice(0, 3);
+    $('#winBody').innerHTML =
+      '<div class="winbox">' +
+      '<div class="crown">👑</div>' +
+      '<div class="name">' + (w ? w.name : T('noOne')) + '</div>' +
+      '<div class="pts">' + (w ? T('points', { n: w.score }) : '') + '</div>' +
+      '</div>' +
+      '<div class="podium">' + top.map(function (p, i) {
+        return '<div class="pod"><div class="nm">' + p.name + '</div><div class="bar"></div><div class="pts">' + p.score + '</div></div>';
+      }).join('') + '</div>' +
+      '<p class="tagline" style="margin-top:18px">' + T('newRoundSoon') + '</p>';
+    startConfetti();
+    setTimeout(function () { ov.classList.add('hidden'); stopConfetti(); }, 7000);
+  }
+
+  var muteBtn = document.getElementById('muteBtn');
+  function syncMute() { muteBtn.classList.toggle('off', Sfx.muted); }
+  muteBtn.addEventListener('click', function () { Sfx.toggle(); syncMute(); });
+  syncMute();
+  window.addEventListener('pointerdown', function () { Sfx.unlock(); }, { once: true });
+  window.addEventListener('keydown', function () { Sfx.unlock(); }, { once: true });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang-toggle]'), function (b) {
+    b.addEventListener('click', function () { I18N.set(I18N.lang === 'ar' ? 'en' : 'ar'); });
+  });
+  window.onLangChange = function () {
+    renderBoard(S.players);
+    renderHostbar();
+    renderSlots(S.players);
+    $('#hint').textContent = T('hintJoin');
+    $('#phaseLabel').textContent = T(PHASE[S.phase] || 'phaseLobby');
+    lastMeetKey = '';
+  };
+
+  I18N.apply();
+
+  function loop(now) { renderer.frame(now); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+  window.addEventListener('resize', function () { renderer.resize(); sizeConfetti(); });
+  connect();
+})();
+</script>
+</body>
+</html>

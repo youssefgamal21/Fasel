@@ -1,0 +1,14 @@
+{
+  "name": "fasel",
+  "version": "2.0.0",
+  "private": true,
+  "description": "فاصل — خمس ألعاب شلة على الموبايل",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.42.0"
+  }
+}
