@@ -111,12 +111,11 @@ export class RoomDO {
         return;
       }
       case 'mode': {
-        if (att.watch) { room.setModeByHost(msg.mode); await this.persist(); }
-        else if (att.pid) { room.setMode(att.pid, msg.mode); await this.persist(); }
+        if (att.pid) { room.setMode(att.pid, msg.mode); await this.persist(); }
         return;
       }
       case 'start': {
-        const ok = att.watch ? room.start(null) : (att.pid ? room.start(att.pid) : false);
+        const ok = att.pid ? room.start(att.pid) : false;
         if (ok) { await this.persist(); await this.ensureAlarm(room); }
         return;
       }
