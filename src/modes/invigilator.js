@@ -149,12 +149,11 @@ export default {
       mode: this.key,
       timeLeft: Math.max(0, Math.round(w.timeLeft)),
       need: PAPER,
-      invId: w.invId,
       caught: w.caught,
       pings: w.pings.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
       players: room.round.map((p) => ({
         id: p.id, x: Math.round(p.x), y: Math.round(p.y), alive: p.alive,
-        role: p.role, answers: p.answers, cheat: p.cheatUntil > w.time,
+        answers: p.answers, cheat: p.cheatUntil > w.time,
         stun: p.stunUntil > w.time, finished: p.finished
       }))
     };

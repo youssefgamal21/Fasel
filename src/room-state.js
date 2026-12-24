@@ -15,6 +15,7 @@ const ROUND_END = 3.6;
 const MATCH_END = 10;
 
 let seq = 0;
+function newToken() { return crypto.randomUUID().replace(/-/g, ''); }
 function newId() { return 'p' + (++seq).toString(36) + Math.random().toString(36).slice(2, 6); }
 
 export default class RoomState {
@@ -97,7 +98,7 @@ export default class RoomState {
       let avatar = 0;
       while (usedAv.has(avatar) && avatar < 8) avatar++;
       p = {
-        id: newId(), token: 't' + Math.random().toString(36).slice(2) + Date.now().toString(36),
+        id: newId(), token: newToken(),
         name, color, avatar: avatar % 8, ready: false, connected: true,
         score: 0, wins: 0, alive: true, x: 0, y: 0, team: 0,
         input: { ax: 0, ay: 0, action: false }, lastSeen: Date.now()
@@ -123,11 +124,19 @@ export default class RoomState {
 
   playerOf(pid) { return this.players.find((p) => p.id === pid) || null; }
 
+  ensureHost() {
+    const current = this.playerOf(this.hostId);
+    if (current && current.connected) return;
+    const next = this.players.find((p) => p.connected);
+    this.hostId = next ? next.id : null;
+  }
+
   leave(pid) {
     const p = this.playerOf(pid);
     if (!p) return false;
     p.connected = false;
     p.input = { ax: 0, ay: 0, action: false };
+    if (this.hostId === pid) this.ensureHost();
     this.sendLobby();
     return true;
   }
@@ -163,17 +172,14 @@ export default class RoomState {
     this.sendLobby();
   }
 
-  setModeByHost(mode) {
-    if (mode !== 'party' && !MODES[mode]) return;
-    this.modeChoice = mode;
-    this.sendLobby();
-  }
+  // Kept as a compatibility wrapper; the caller must supply the host player id.
+  setModeByHost(pid, mode) { this.setMode(pid, mode); }
 
-  isHost(pid) { return !this.hostId || this.hostId === pid; }
+  isHost(pid) { const p = this.playerOf(pid); return !!p && p.connected && this.hostId === pid; }
 
   start(pid) {
     if (this.phase !== 'lobby' && this.phase !== 'matchend') return false;
-    if (pid && !this.isHost(pid)) return false;
+    if (!this.isHost(pid)) return false;
     if (this.activePlayers().length < 2) return false;
     this.queue = this.modeChoice === 'party' ? PARTY_ORDER.slice() : [this.modeChoice, this.modeChoice];
     this.roundIndex = -1;
@@ -320,6 +326,7 @@ export default class RoomState {
     if (this.tickCount % 60 === 0) {
       const now = Date.now();
       this.players = this.players.filter((p) => p.connected || now - p.lastSeen < 300000);
+      if (!this.playerOf(this.hostId) || !this.playerOf(this.hostId).connected) this.ensureHost();
       const ids = {};
       this.players.forEach((p) => { ids[p.id] = true; });
       this.round = this.round.filter((p) => ids[p.id]);
