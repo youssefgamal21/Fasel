@@ -1,0 +1,22 @@
+name: FASEL validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'development/**']
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit and game-mode tests
+        run: npm test
+      - name: Wrangler deployment dry run
+        run: npx wrangler deploy --dry-run
