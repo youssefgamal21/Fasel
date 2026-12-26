@@ -111,12 +111,11 @@ export class RoomDO {
         return;
       }
       case 'mode': {
-        if (att.watch) { room.setModeByHost(msg.mode); await this.persist(); }
-        else if (att.pid) { room.setMode(att.pid, msg.mode); await this.persist(); }
+        if (att.pid) { room.setMode(att.pid, msg.mode); await this.persist(); }
         return;
       }
       case 'start': {
-        const ok = att.watch ? room.start(null) : (att.pid ? room.start(att.pid) : false);
+        const ok = att.pid ? room.start(att.pid) : false;
         if (ok) { await this.persist(); await this.ensureAlarm(room); }
         return;
       }
@@ -134,8 +133,15 @@ export class RoomDO {
   async webSocketClose(ws, code, reason) {
     const att = ws.deserializeAttachment() || {};
     if (att.pid) {
-      const room = await this.load();
-      if (room.leave(att.pid)) await this.persist();
+      const anotherSocket = this.ctx.getWebSockets().some((socket) => {
+        if (socket === ws) return false;
+        const other = socket.deserializeAttachment() || {};
+        return other.pid === att.pid;
+      });
+      if (!anotherSocket) {
+        const room = await this.load();
+        if (room.leave(att.pid)) await this.persist();
+      }
     }
     try { ws.close(code, reason); } catch (e) {}
   }
@@ -143,8 +149,15 @@ export class RoomDO {
   async webSocketError(ws) {
     const att = ws.deserializeAttachment() || {};
     if (att.pid) {
-      const room = await this.load();
-      if (room.leave(att.pid)) await this.persist();
+      const anotherSocket = this.ctx.getWebSockets().some((socket) => {
+        if (socket === ws) return false;
+        const other = socket.deserializeAttachment() || {};
+        return other.pid === att.pid;
+      });
+      if (!anotherSocket) {
+        const room = await this.load();
+        if (room.leave(att.pid)) await this.persist();
+      }
     }
   }
 

@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "node tools/test_room_state.mjs && node tools/test_mode_privacy.mjs && node tools/test_modes.mjs",
+    "test:unit": "node tools/test_room_state.mjs && node tools/test_mode_privacy.mjs && node tools/test_modes.mjs",
+    "test:security": "node tools/test_security.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.42.0"

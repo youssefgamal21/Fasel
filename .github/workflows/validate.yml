@@ -1,0 +1,40 @@
+name: FASEL validation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'development/**']
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Unit and five-mode smoke tests
+        run: npm test
+      - name: Wrangler deployment dry run
+        run: npx wrangler deploy --dry-run
+      - name: Start local Worker and test room permissions
+        run: |
+          npx wrangler dev --local --port 8787 > /tmp/fasel-wrangler.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/fasel-wrangler.log
+            exit 1
+          fi
+          node tools/test_security.mjs http://127.0.0.1:8787 CISEC
