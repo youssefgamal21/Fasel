@@ -160,7 +160,7 @@ export default class RoomState {
 
   setReady(pid, v) {
     const p = this.playerOf(pid);
-    if (!p) return;
+    if (!p || !p.connected || (this.phase !== 'lobby' && this.phase !== 'matchend')) return;
     p.ready = !!v;
     this.sendLobby();
   }
@@ -282,7 +282,7 @@ export default class RoomState {
   // ---- input ---------------------------------------------------------
   input(pid, msg) {
     const p = this.playerOf(pid);
-    if (!p) return;
+    if (!p || !p.connected || !this.round.some((player) => player.id === pid) || this.phase !== 'playing') return;
     const ax = Math.max(-1, Math.min(1, Number(msg.ax) || 0));
     const ay = Math.max(-1, Math.min(1, Number(msg.ay) || 0));
     p.input.ax = ax;
@@ -293,7 +293,7 @@ export default class RoomState {
 
   message(pid, msg) {
     const p = this.playerOf(pid);
-    if (!p) return;
+    if (!p || !p.connected || !this.round.some((player) => player.id === pid) || this.phase !== 'playing') return;
     if (!this.mode || !this.world || !this.mode.onMessage) return;
     this.mode.onMessage(this, this.world, p, msg);
   }
