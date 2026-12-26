@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "npm run test:unit",
-    "test:unit": "node tools/test_room_state.mjs && node tools/test_mode_privacy.mjs",
+    "test": "node tools/test_room_state.mjs && node tools/test_mode_privacy.mjs && node tools/test_modes.mjs",
+    "test:unit": "node tools/test_room_state.mjs && node tools/test_mode_privacy.mjs && node tools/test_modes.mjs",
     "test:security": "node tools/test_security.mjs"
   },
   "devDependencies": {
