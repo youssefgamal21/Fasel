@@ -166,7 +166,7 @@ export default class RoomState {
   }
 
   setMode(pid, mode) {
-    if (!this.isHost(pid)) return;
+    if (this.phase !== 'lobby' || !this.isHost(pid)) return;
     if (mode !== 'party' && !MODES[mode]) return;
     this.modeChoice = mode;
     this.sendLobby();
